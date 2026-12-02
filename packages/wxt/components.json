@@ -5,14 +5,14 @@
   "tsx": true,
   "tailwind": {
     "config": "",
-    "css": "src/sidebar/sidebar.css",
+    "css": "entrypoints/sidepanel/styles.css",
     "baseColor": "neutral",
     "cssVariables": true,
     "prefix": ""
   },
   "aliases": {
     "components": "@/src",
-    "utils": "@/src/ai-elements/utils",
+    "utils": "@/src/lib/utils",
     "ui": "@/src/ui",
     "lib": "@/src/lib",
     "hooks": "@/src/hooks"

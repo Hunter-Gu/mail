@@ -4,25 +4,19 @@ import { defineConfig } from "wxt"
 // See https://wxt.dev/api/config.html
 export default defineConfig({
   manifest: {
-    name: "Mail Agent",
-    description: "Gmail sidebar chat extension for the mail agent.",
-    permissions: ["tabs", "sidePanel", "storage", "scripting"],
+    name: "Inbox Triage",
+    description: "Clean unread email triage side panel for Gmail.",
+    permissions: ["tabs", "sidePanel", "storage"],
     host_permissions: [
       "https://mail.google.com/*",
-      "https://api.deepseek.com/*"
+      "https://generativelanguage.googleapis.com/*"
     ],
     action: {
-      default_title: "Mail Agent"
+      default_title: "Inbox Triage"
     },
     side_panel: {
       default_path: "sidepanel.html"
-    },
-    web_accessible_resources: [
-      {
-        resources: ["pageWorld.js"],
-        matches: ["https://mail.google.com/*", "https://inbox.google.com/*"]
-      }
-    ]
+    }
   },
   vite: () => ({
     plugins: [...tailwindcss()] as never,

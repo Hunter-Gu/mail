@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-destructive: var(--destructive);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #141413;
+  --muted: #f5f5f4;
+  --muted-foreground: #6b6b68;
+  --popover: #ffffff;
+  --popover-foreground: #141413;
+  --border: #ebebea;
+  --input: #dcdcdb;
+  --ring: #141413;
+  --primary: #141413;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f4;
+  --secondary-foreground: #141413;
+  --destructive: #d9483b;
+  --accent: #f5f5f4;
+  --accent-foreground: #141413;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #141518;
+    --foreground: #f1f1ef;
+    --muted: #1b1d21;
+    --muted-foreground: #9b9ca1;
+    --popover: #181a1f;
+    --popover-foreground: #f1f1ef;
+    --border: #24262c;
+    --input: #32353d;
+    --ring: #f1f1ef;
+    --primary: #f1f1ef;
+    --primary-foreground: #141518;
+    --secondary: #1e2026;
+    --secondary-foreground: #f1f1ef;
+    --destructive: #ef6456;
+    --accent: #1c1e23;
+    --accent-foreground: #f1f1ef;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--background);
+  color: var(--foreground);
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
