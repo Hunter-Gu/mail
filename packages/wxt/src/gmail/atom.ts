@@ -64,7 +64,8 @@ export function parseAtomFeedXml(xml: string): AtomFeedResult {
       senderName,
       senderEmail,
       issued,
-      link
+      link,
+      isUnread: true
     })
   }
 

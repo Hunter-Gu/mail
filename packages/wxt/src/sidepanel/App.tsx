@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { RefreshCw, Settings2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, RefreshCw, Settings2 } from "lucide-react"
 
 import { cn } from "@/src/lib/utils"
 import { Button } from "@/src/ui/button"
@@ -15,6 +15,7 @@ import type {
 import { EmailRow } from "./EmailRow"
 import { TagConfigSheet } from "./TagConfigSheet"
 
+const TAB_UNREAD = "__unread__"
 const TAB_OTHER = "__other__"
 
 async function sendBackground(
@@ -26,7 +27,7 @@ async function sendBackground(
 export function App() {
   const [state, setState] = useState<TriageState | null>(null)
   const [activeId, setActiveId] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<string>("")
+  const [activeTab, setActiveTab] = useState<string>(TAB_UNREAD)
   const [configOpen, setConfigOpen] = useState(false)
 
   useEffect(() => {
@@ -55,9 +56,10 @@ export function App() {
     }
   }, [])
 
-  const { byTagId, other, unsorted, tagById } = useMemo(() => {
+  const { unreadTabList, byTagId, other, unsorted, tagById } = useMemo(() => {
     const map = new Map<string, UnreadEmail[]>()
     const ruleMap = new Map<string, TagRule>()
+    const unreadOnly: UnreadEmail[] = []
     const otherList: UnreadEmail[] = []
     const unsortedList: UnreadEmail[] = []
 
@@ -69,6 +71,10 @@ export function App() {
 
     if (state) {
       for (const email of state.unread) {
+        if (email.isUnread !== false) {
+          unreadOnly.push(email)
+        }
+
         const triage = state.triageById[email.id]
         if (!triage) {
           unsortedList.push(email)
@@ -104,6 +110,7 @@ export function App() {
     }
 
     return {
+      unreadTabList: unreadOnly,
       byTagId: map,
       other: otherList,
       unsorted: unsortedList,
@@ -112,17 +119,17 @@ export function App() {
   }, [state])
 
   const tabs = useMemo(() => {
-    const list: Array<{ id: string; label: string; count: number }> = (
-      state?.tags ?? []
-    ).map((tag) => ({
-      id: tag.id,
-      label: tag.name,
-      count: byTagId.get(tag.id)?.length ?? 0
-    }))
-
-    list.push({ id: TAB_OTHER, label: "Other", count: other.length })
+    const list: Array<{ id: string; label: string; count: number }> = [
+      { id: TAB_UNREAD, label: "Unread", count: unreadTabList.length },
+      ...(state?.tags ?? []).map((tag) => ({
+        id: tag.id,
+        label: tag.name,
+        count: byTagId.get(tag.id)?.length ?? 0
+      })),
+      { id: TAB_OTHER, label: "Other", count: other.length }
+    ]
     return list
-  }, [state?.tags, byTagId, other.length])
+  }, [unreadTabList.length, state?.tags, byTagId, other.length])
 
   useEffect(() => {
     if (tabs.length === 0) return
@@ -155,18 +162,25 @@ export function App() {
     })
   }
 
+  const handlePage = (nextPage: number) => {
+    void sendBackground({ type: "inbox:page", page: nextPage }).then((res) => {
+      if (res?.state) setState(res.state)
+    })
+  }
+
+  const currentPage = state?.page ?? 1
+
   const unreadCount = state?.totalUnreadCount ?? state?.unread.length ?? 0
   const syncing = state?.syncing ?? false
   const sorting = state?.sorting ?? false
 
   const activeTagRule = tagById.get(activeTab)
-  const sortedCount = (state?.unread.length ?? 0) - unsorted.length
-  const showUnsortedFallback = sortedCount === 0 && unsorted.length > 0
-  const currentList = showUnsortedFallback
-    ? unsorted
-    : activeTab === TAB_OTHER
-      ? other
-      : (byTagId.get(activeTab) ?? [])
+  const currentList =
+    activeTab === TAB_UNREAD
+      ? unreadTabList
+      : activeTab === TAB_OTHER
+        ? other
+        : (byTagId.get(activeTab) ?? [])
 
   const activeTabLabel =
     tabs.find((t) => t.id === activeTab)?.label ?? "this tab"
@@ -312,7 +326,9 @@ export function App() {
               const otherTagNames =
                 triage && activeTab !== TAB_OTHER
                   ? triage.tagIds
-                      .filter((id) => id !== activeTab)
+                      .filter((id) =>
+                        activeTab === TAB_UNREAD ? true : id !== activeTab
+                      )
                       .map((id) => tagById.get(id)?.name)
                       .filter((n): n is string => Boolean(n))
                   : []
@@ -335,8 +351,33 @@ export function App() {
       <Separator />
 
       {/* Footer */}
-      <footer className="flex h-9 shrink-0 items-center justify-between px-4 text-[11px] text-muted-foreground">
-        <span>{formatSyncedLabel(state?.syncedAt ?? null, syncing)}</span>
+      <footer className="flex h-9 shrink-0 items-center justify-between gap-2 px-4 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            disabled={syncing || currentPage <= 1}
+            onClick={() => handlePage(currentPage - 1)}
+            title="Previous page"
+            aria-label="Previous page"
+            className="inline-flex size-5 cursor-pointer items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-35"
+          >
+            <ChevronLeft className="size-3.5" />
+          </button>
+          <span className="min-w-10 text-center tabular-nums">
+            Page {currentPage}
+          </span>
+          <button
+            type="button"
+            disabled={syncing}
+            onClick={() => handlePage(currentPage + 1)}
+            title="Next page"
+            aria-label="Next page"
+            className="inline-flex size-5 cursor-pointer items-center justify-center rounded transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-35"
+          >
+            <ChevronRight className="size-3.5" />
+          </button>
+        </div>
+
         <div className="flex items-center gap-3">
           {state && state.unread.length > 0 ? (
             <button
@@ -370,13 +411,4 @@ export function App() {
       ) : null}
     </div>
   )
-}
-
-function formatSyncedLabel(syncedAt: number | null, syncing: boolean): string {
-  if (syncing) return "Syncing…"
-  if (!syncedAt) return "Not synced"
-  const diffMin = Math.floor((Date.now() - syncedAt) / 60000)
-  if (diffMin < 1) return "Synced just now"
-  if (diffMin < 60) return `Synced ${diffMin}m ago`
-  return `Synced ${Math.floor(diffMin / 60)}h ago`
 }

@@ -13,6 +13,7 @@ export interface UnreadEmail {
   senderEmail: string
   issued: string
   link: string
+  isUnread?: boolean
 }
 
 export interface TriageResult {
@@ -28,6 +29,8 @@ export interface TriageState {
   unread: UnreadEmail[]
   triageById: Record<string, TriageResult>
   tags: TagRule[]
+  page: number
+  source: "atom" | "gmail"
   syncedAt: number | null
   syncing: boolean
   sorting: boolean
@@ -39,8 +42,10 @@ export type BackgroundRequest =
   | { type: "state:get" }
   | { type: "inbox:sync" }
   | { type: "inbox:sort"; forceAll?: boolean }
+  | { type: "inbox:page"; page: number }
   | { type: "email:open"; messageId: string }
   | { type: "tags:save"; tags: TagRule[]; resort?: boolean }
+  | { type: "gmail:sync_payload"; hash: string; text: string }
 
 export interface BackgroundResponse {
   state?: TriageState

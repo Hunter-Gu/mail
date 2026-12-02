@@ -30,7 +30,8 @@ describe("parseAtomFeedXml", () => {
       senderName: "David Chen",
       senderEmail: "david@acme.io",
       issued: "2026-06-01T15:20:00Z",
-      link: "https://mail.google.com/mail?account_id=me@gmail.com&message_id=1a22f85374163628&view=conv"
+      link: "https://mail.google.com/mail?account_id=me@gmail.com&message_id=1a22f85374163628&view=conv",
+      isUnread: true
     })
   })
 })

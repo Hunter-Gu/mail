@@ -39,6 +39,8 @@ export interface PersistedCache {
   totalUnreadCount: number
   triageById: Record<string, TriageResult>
   tags: TagRule[]
+  page: number
+  source: "atom" | "gmail"
   syncedAt: number | null
 }
 
@@ -47,6 +49,8 @@ const EMPTY_CACHE: PersistedCache = {
   totalUnreadCount: 0,
   triageById: {},
   tags: DEFAULT_TAGS,
+  page: 1,
+  source: "atom",
   syncedAt: null
 }
 
@@ -68,6 +72,8 @@ export async function loadCache(): Promise<PersistedCache> {
         Array.isArray(raw.tags) && raw.tags.length > 0
           ? raw.tags
           : [...DEFAULT_TAGS],
+      page: typeof raw.page === "number" && raw.page >= 1 ? raw.page : 1,
+      source: raw.source === "gmail" ? "gmail" : "atom",
       syncedAt: typeof raw.syncedAt === "number" ? raw.syncedAt : null
     }
   } catch {
