@@ -1,6 +1,7 @@
 import type { TagRule, TriageResult, UnreadEmail } from "../types"
 
-const STORAGE_KEY = "inbox_triage_cache_v3"
+const STORAGE_KEY = "inbox_triage_cache_v4"
+const PREV_STORAGE_KEY = "inbox_triage_cache_v3"
 const MAX_CACHE_ENTRIES = 200
 
 export const DEFAULT_TAGS: TagRule[] = [
@@ -56,9 +57,22 @@ const EMPTY_CACHE: PersistedCache = {
 
 export async function loadCache(): Promise<PersistedCache> {
   try {
-    const result = await browser.storage.local.get(STORAGE_KEY)
+    const result = await browser.storage.local.get([
+      STORAGE_KEY,
+      PREV_STORAGE_KEY
+    ])
     const raw = result[STORAGE_KEY] as Partial<PersistedCache> | undefined
-    if (!raw) return { ...EMPTY_CACHE, tags: [...DEFAULT_TAGS] }
+    if (!raw) {
+      // Preserve user-configured tags from v3, but clear stale v3 triage scores
+      const prev = result[PREV_STORAGE_KEY] as
+        | Partial<PersistedCache>
+        | undefined
+      const migratedTags =
+        Array.isArray(prev?.tags) && prev.tags.length > 0
+          ? prev.tags
+          : [...DEFAULT_TAGS]
+      return { ...EMPTY_CACHE, tags: migratedTags }
+    }
 
     return {
       unread: Array.isArray(raw.unread) ? raw.unread : [],

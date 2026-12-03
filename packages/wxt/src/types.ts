@@ -7,6 +7,7 @@ export interface TagRule {
 
 export interface UnreadEmail {
   id: string
+  threadId?: string
   subject: string
   summary: string
   senderName: string
@@ -44,6 +45,7 @@ export type BackgroundRequest =
   | { type: "inbox:sort"; forceAll?: boolean }
   | { type: "inbox:page"; page: number }
   | { type: "email:open"; messageId: string }
+  | { type: "email:mark_read"; messageIds: string[] }
   | { type: "tags:save"; tags: TagRule[]; resort?: boolean }
   | { type: "gmail:sync_payload"; hash: string; text: string }
 

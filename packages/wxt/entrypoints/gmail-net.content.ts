@@ -3,6 +3,10 @@ export default defineContentScript({
   runAt: "document_start",
   world: "MAIN",
   main() {
+    const win = window as Window & { __inboxTriageNetLoaded?: boolean }
+    if (win.__inboxTriageNetLoaded) return
+    win.__inboxTriageNetLoaded = true
+
     const origOpen = XMLHttpRequest.prototype.open
     const origSend = XMLHttpRequest.prototype.send
 

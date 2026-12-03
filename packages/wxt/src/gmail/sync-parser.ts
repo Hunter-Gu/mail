@@ -93,6 +93,7 @@ function extractThreadEmail(thread: unknown[]): UnreadEmail | null {
 
   return {
     id,
+    threadId: threadId || id,
     subject,
     summary: msgSnippet || threadSnippet,
     senderName,

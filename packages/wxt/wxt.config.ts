@@ -6,7 +6,7 @@ export default defineConfig({
   manifest: {
     name: "Inbox Triage",
     description: "Clean unread email triage side panel for Gmail.",
-    permissions: ["tabs", "sidePanel", "storage"],
+    permissions: ["tabs", "sidePanel", "storage", "scripting"],
     host_permissions: [
       "https://mail.google.com/*",
       "https://generativelanguage.googleapis.com/*"

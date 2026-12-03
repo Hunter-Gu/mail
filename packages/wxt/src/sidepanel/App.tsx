@@ -29,6 +29,10 @@ export function App() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<string>(TAB_UNREAD)
   const [configOpen, setConfigOpen] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [preselectedApplied, setPreselectedApplied] = useState<Set<string>>(
+    () => new Set()
+  )
 
   useEffect(() => {
     let mounted = true
@@ -138,6 +142,43 @@ export function App() {
     }
   }, [tabs, activeTab])
 
+  // Auto-preselect newly sorted emails that are NOT highlighted (safe to mark as read)
+  useEffect(() => {
+    if (!state) return
+    const unreadIds = new Set(state.unread.map((e) => e.id))
+
+    setSelectedIds((prev) => {
+      const next = new Set<string>()
+      for (const id of prev) {
+        if (unreadIds.has(id)) next.add(id)
+      }
+      for (const email of state.unread) {
+        const triage = state.triageById[email.id]
+        if (!triage) continue
+        const safeToSkip =
+          !triage.highlighted &&
+          triage.urgencyScore < 0.35 &&
+          !triage.tagIds.includes("action")
+        if (!preselectedApplied.has(email.id) && safeToSkip) {
+          next.add(email.id)
+        }
+      }
+      return next
+    })
+
+    const newlySeen = state.unread
+      .map((e) => e.id)
+      .filter((id) => Boolean(state.triageById[id]) && !preselectedApplied.has(id))
+
+    if (newlySeen.length > 0) {
+      setPreselectedApplied((prev) => {
+        const next = new Set(prev)
+        for (const id of newlySeen) next.add(id)
+        return next
+      })
+    }
+  }, [state, preselectedApplied])
+
   const handleSync = () => {
     void sendBackground({ type: "inbox:sync" }).then((res) => {
       if (res?.state) setState(res.state)
@@ -145,6 +186,10 @@ export function App() {
   }
 
   const handleSort = (forceAll = false) => {
+    if (forceAll) {
+      setPreselectedApplied(new Set())
+      setSelectedIds(new Set())
+    }
     void sendBackground({ type: "inbox:sort", forceAll }).then((res) => {
       if (res?.state) setState(res.state)
     })
@@ -153,6 +198,27 @@ export function App() {
   const handleOpenEmail = (messageId: string) => {
     setActiveId(messageId)
     void sendBackground({ type: "email:open", messageId })
+  }
+
+  const handleToggleSelect = (messageId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(messageId)) next.delete(messageId)
+      else next.add(messageId)
+      return next
+    })
+  }
+
+  const handleMarkRead = (messageIds: string[]) => {
+    if (messageIds.length === 0) return
+    void sendBackground({ type: "email:mark_read", messageIds }).then((res) => {
+      if (res?.state) setState(res.state)
+      setSelectedIds((prev) => {
+        const next = new Set(prev)
+        for (const id of messageIds) next.delete(id)
+        return next
+      })
+    })
   }
 
   const handleSaveTags = (tags: TagRule[], resort: boolean) => {
@@ -181,6 +247,28 @@ export function App() {
       : activeTab === TAB_OTHER
         ? other
         : (byTagId.get(activeTab) ?? [])
+
+  const selectedInCurrentList = useMemo(
+    () => currentList.filter((e) => selectedIds.has(e.id)).map((e) => e.id),
+    [currentList, selectedIds]
+  )
+
+  const allSelectedInTab =
+    currentList.length > 0 && selectedInCurrentList.length === currentList.length
+  const someSelectedInTab =
+    selectedInCurrentList.length > 0 && !allSelectedInTab
+
+  const handleToggleAllInTab = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (allSelectedInTab) {
+        for (const e of currentList) next.delete(e.id)
+      } else {
+        for (const e of currentList) next.add(e.id)
+      }
+      return next
+    })
+  }
 
   const activeTabLabel =
     tabs.find((t) => t.id === activeTab)?.label ?? "this tab"
@@ -269,6 +357,45 @@ export function App() {
         })}
       </nav>
 
+      {/* Selection toolbar (Select all / Mark selected as read — never blind mark-all) */}
+      {!sorting && currentList.length > 0 ? (
+        <div className="flex h-8 shrink-0 items-center justify-between border-b border-border bg-muted/40 px-3.5 text-[11.5px] text-muted-foreground">
+          <label className="flex cursor-pointer items-center gap-2 select-none">
+            <input
+              type="checkbox"
+              checked={allSelectedInTab}
+              ref={(el) => {
+                if (el) el.indeterminate = someSelectedInTab
+              }}
+              onChange={handleToggleAllInTab}
+              aria-label="Select all in current tab"
+              className="size-3.5 cursor-pointer accent-foreground"
+            />
+            <span
+              className={cn(
+                "tabular-nums",
+                selectedInCurrentList.length > 0 &&
+                  "font-medium text-foreground"
+              )}
+            >
+              {selectedInCurrentList.length > 0
+                ? `${selectedInCurrentList.length} selected`
+                : "Select all"}
+            </span>
+          </label>
+
+          {selectedInCurrentList.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => handleMarkRead(selectedInCurrentList)}
+              className="cursor-pointer font-medium text-foreground hover:underline"
+            >
+              Mark as read
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Unsorted notice strip (manual trigger) */}
       {!sorting && unsorted.length > 0 ? (
         <div className="flex shrink-0 items-center justify-between border-b border-border bg-muted/50 px-4 py-1.5 text-[11.5px] text-muted-foreground">
@@ -321,7 +448,10 @@ export function App() {
             {currentList.map((email) => {
               const triage = state?.triageById[email.id]
               const highlighted = Boolean(
-                activeTagRule?.highlight && triage?.highlighted
+                triage?.highlighted &&
+                  (activeTab === TAB_UNREAD ||
+                    activeTab === TAB_OTHER ||
+                    activeTagRule?.highlight !== false)
               )
               const otherTagNames =
                 triage && activeTab !== TAB_OTHER
@@ -339,7 +469,10 @@ export function App() {
                   email={email}
                   active={activeId === email.id}
                   highlighted={highlighted}
+                  selected={selectedIds.has(email.id)}
                   otherTagNames={otherTagNames}
+                  onToggleSelect={handleToggleSelect}
+                  onMarkRead={(id) => handleMarkRead([id])}
                   onOpen={handleOpenEmail}
                 />
               )

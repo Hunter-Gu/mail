@@ -1,3 +1,5 @@
+import { Check } from "lucide-react"
+
 import { cn } from "@/src/lib/utils"
 import type { UnreadEmail } from "../types"
 
@@ -5,7 +7,10 @@ interface EmailRowProps {
   email: UnreadEmail
   active: boolean
   highlighted?: boolean
+  selected?: boolean
   otherTagNames?: string[]
+  onToggleSelect: (messageId: string) => void
+  onMarkRead: (messageId: string) => void
   onOpen: (messageId: string) => void
 }
 
@@ -13,15 +18,16 @@ export function EmailRow({
   email,
   active,
   highlighted = false,
+  selected = false,
   otherTagNames = [],
+  onToggleSelect,
+  onMarkRead,
   onOpen
 }: EmailRowProps) {
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(email.id)}
+    <div
       className={cn(
-        "relative block w-full min-w-0 border-b border-border px-4 py-3 text-left transition-colors hover:bg-accent",
+        "group relative flex w-full min-w-0 items-start gap-2.5 border-b border-border px-3.5 py-2.5 transition-colors hover:bg-accent",
         highlighted && "bg-muted/35",
         active && "bg-accent"
       )}
@@ -33,46 +39,71 @@ export function EmailRow({
         />
       ) : null}
 
-      <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          {highlighted ? (
-            <span
-              className="size-1.5 shrink-0 rounded-full bg-destructive"
-              title="Highlighted"
-            />
-          ) : null}
-          <span className="min-w-0 truncate text-[13px] font-semibold text-foreground">
-            {email.senderName}
-          </span>
-        </span>
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/75">
-          {formatShortTime(email.issued)}
-        </span>
-      </div>
+      <input
+        type="checkbox"
+        checked={selected}
+        onChange={() => onToggleSelect(email.id)}
+        aria-label={`Select ${email.subject}`}
+        className="mt-1 size-3.5 shrink-0 cursor-pointer accent-foreground"
+      />
 
-      <div className="mt-0.5 truncate text-[12.5px] text-foreground/90">
-        {email.subject}
-      </div>
-
-      {email.summary ? (
-        <div className="mt-1 line-clamp-2 break-words text-[12px] leading-snug text-muted-foreground">
-          {email.summary}
-        </div>
-      ) : null}
-
-      {otherTagNames.length > 0 ? (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {otherTagNames.map((name) => (
-            <span
-              key={name}
-              className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground"
-            >
-              {name}
+      <button
+        type="button"
+        onClick={() => onOpen(email.id)}
+        className="min-w-0 flex-1 text-left"
+      >
+        <div className="flex min-w-0 items-baseline justify-between gap-2">
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            {highlighted ? (
+              <span
+                className="size-1.5 shrink-0 rounded-full bg-destructive"
+                title="Worth reading"
+              />
+            ) : null}
+            <span className="min-w-0 truncate text-[13px] font-semibold text-foreground">
+              {email.senderName}
             </span>
-          ))}
+          </span>
+
+          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/75 group-hover:hidden">
+            {formatShortTime(email.issued)}
+          </span>
         </div>
-      ) : null}
-    </button>
+
+        <div className="mt-0.5 truncate text-[12.5px] text-foreground/90">
+          {email.subject}
+        </div>
+
+        {email.summary ? (
+          <div className="mt-1 line-clamp-2 break-words text-[12px] leading-snug text-muted-foreground">
+            {email.summary}
+          </div>
+        ) : null}
+
+        {otherTagNames.length > 0 ? (
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {otherTagNames.map((name) => (
+              <span
+                key={name}
+                className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground"
+              >
+                {name}
+              </span>
+            ))}
+          </div>
+        ) : null}
+      </button>
+
+      <button
+        type="button"
+        onClick={() => onMarkRead(email.id)}
+        title="Mark as read"
+        aria-label="Mark as read"
+        className="mt-0.5 hidden size-6 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground transition-colors hover:bg-background hover:text-foreground group-hover:inline-flex"
+      >
+        <Check className="size-3.5" />
+      </button>
+    </div>
   )
 }
 

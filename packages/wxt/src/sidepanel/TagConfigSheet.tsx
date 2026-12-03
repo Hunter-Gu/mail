@@ -119,7 +119,7 @@ export function TagConfigSheet({
                   }
                   className="size-3.5 accent-foreground"
                 />
-                <span>Highlight urgent emails in this tag</span>
+                <span>Highlight worth-reading emails in this tag</span>
               </label>
             </div>
           ))}

@@ -84,6 +84,8 @@ async function handleRequest(
     case "email:open":
       await openEmailInGmail(request.messageId)
       return { state }
+    case "email:mark_read":
+      return { state: await markEmailsRead(request.messageIds) }
     case "tags:save":
       return { state: await saveTags(request.tags, Boolean(request.resort)) }
     case "gmail:sync_payload":
@@ -245,10 +247,14 @@ async function navigateToPage(targetPage: number): Promise<TriageState> {
 
   let landedOnPage1 = false
   try {
-    const res = (await browser.tabs.sendMessage(targetTab.id, {
+    const res = await sendToGmailTab<{
+      ok?: boolean
+      landedOnPage1?: boolean
+      error?: string
+    }>(targetTab.id, {
       type: "gmail:paginate",
       direction
-    })) as { ok?: boolean; landedOnPage1?: boolean; error?: string } | undefined
+    })
 
     if (!res?.ok) {
       setState({
@@ -286,8 +292,96 @@ async function navigateToPage(targetPage: number): Promise<TriageState> {
   return state
 }
 
+async function markEmailsRead(messageIds: string[]): Promise<TriageState> {
+  if (messageIds.length === 0) return state
+
+  const gmailTabs = await browser.tabs.query({
+    url: "https://mail.google.com/*",
+    currentWindow: true
+  })
+  const targetTab = gmailTabs.find((tab) => tab.active) ?? gmailTabs[0]
+
+  if (targetTab?.id === undefined) {
+    setState({ error: "Open Gmail in this window to mark emails as read." })
+    return state
+  }
+
+  // Pass both messageId and threadId so Gmail DOM rows match multi-message threads reliably
+  const emailById = new Map(state.unread.map((e) => [e.id, e]))
+  const targets = messageIds.map((id) => {
+    const email = emailById.get(id)
+    return {
+      id,
+      threadId: email?.threadId || id
+    }
+  })
+
+  try {
+    const res = await sendToGmailTab<{
+      ok?: boolean
+      markedIds?: string[]
+      error?: string
+    }>(targetTab.id, {
+      type: "gmail:mark_read",
+      targets
+    })
+
+    if (!res?.ok) {
+      setState({
+        error: res?.error || "Could not mark emails as read in Gmail."
+      })
+      return state
+    }
+
+    const markedSet = new Set(
+      (res.markedIds ?? messageIds).map((id) => id.toLowerCase())
+    )
+    const nextUnread = state.unread.filter(
+      (e) => !markedSet.has(e.id.toLowerCase())
+    )
+    const removedCount = state.unread.length - nextUnread.length
+    const nextTotal = Math.max(0, state.totalUnreadCount - removedCount)
+
+    if (state.source === "gmail") {
+      pagesByNumber.set(state.page, nextUnread)
+    }
+
+    setState({
+      unread: nextUnread,
+      totalUnreadCount: nextTotal,
+      error: null
+    })
+    updateBadge(nextTotal)
+    await persistState()
+  } catch {
+    setState({
+      error: "Refresh your Gmail tab once to enable marking as read."
+    })
+  }
+
+  return state
+}
+
+async function sendToGmailTab<T>(tabId: number, payload: unknown): Promise<T> {
+  try {
+    return (await browser.tabs.sendMessage(tabId, payload)) as T
+  } catch {
+    await browser.scripting.executeScript({
+      target: { tabId },
+      files: ["/content-scripts/gmail-net.js"],
+      world: "MAIN"
+    })
+    await browser.scripting.executeScript({
+      target: { tabId },
+      files: ["/content-scripts/gmail-bridge.js"]
+    })
+    return (await browser.tabs.sendMessage(tabId, payload)) as T
+  }
+}
+
 async function openEmailInGmail(messageId: string): Promise<void> {
-  const url = `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(messageId)}`
+  const email = state.unread.find((e) => e.id === messageId)
+  const openId = email?.threadId || messageId
 
   const gmailTabs = await browser.tabs.query({
     url: "https://mail.google.com/*",
@@ -296,11 +390,26 @@ async function openEmailInGmail(messageId: string): Promise<void> {
 
   const targetTab = gmailTabs.find((tab) => tab.active) ?? gmailTabs[0]
   if (targetTab?.id !== undefined) {
+    const baseRoute = extractListRoute(targetTab.url)
+    const url = `https://mail.google.com/mail/u/0/${baseRoute}/${encodeURIComponent(openId)}`
     await browser.tabs.update(targetTab.id, { url, active: true })
     return
   }
 
-  await browser.tabs.create({ url })
+  await browser.tabs.create({
+    url: `https://mail.google.com/mail/u/0/#inbox/${encodeURIComponent(openId)}`
+  })
+}
+
+function extractListRoute(tabUrl?: string): string {
+  if (!tabUrl) return "#inbox"
+  const hashIdx = tabUrl.indexOf("#")
+  if (hashIdx === -1) return "#inbox"
+
+  const rawHash = tabUrl.slice(hashIdx).split("?")[0]
+  // Strip trailing thread/message ID segment (e.g. #search/in%3Ainbox+is%3Aunread/1a22f8... -> #search/in%3Ainbox+is%3Aunread)
+  const stripped = rawHash.replace(/\/[0-9a-zA-Z]{16,}$/, "")
+  return stripped || "#inbox"
 }
 
 function setState(patch: Partial<TriageState>): void {

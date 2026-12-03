@@ -4,7 +4,7 @@ const DECISIONS_API_URL =
   "https://generativelanguage.googleapis.com/v1beta/decisions"
 const DECISION_MODEL = "gemini-decision-1"
 const MATCH_THRESHOLD = 0.5
-const HIGHLIGHT_SCORE_THRESHOLD = 1.35
+const WORTH_READING_THRESHOLD = 0.5
 const MAX_QUESTIONS_PER_CALL = 900
 
 export interface EmailForTriage {
@@ -15,7 +15,6 @@ export interface EmailForTriage {
 interface DecisionAnswer {
   type?: string
   noul?: number
-  score?: number
   confidence?: number
 }
 
@@ -24,26 +23,14 @@ interface DecisionsApiResponse {
   error?: { message?: string }
 }
 
-type DecisionQuestion =
-  | {
-      type: "noul"
-      instructions: string
-      criteria: {
-        true_description: string
-        false_description: string
-      }
-    }
-  | {
-      type: "score"
-      instructions: string
-      criteria: string[]
-    }
-
-const URGENCY_CRITERIA = [
-  "Routine or low-stakes: no urgency, safe to check later or ignore.",
-  "Notable: worth noticing soon, such as a normal bill, delivery, or teammate message.",
-  "High-stakes or urgent: security alert, expiring domain/account, failed payment, large charge, or tight deadline."
-]
+interface NoulQuestion {
+  type: "noul"
+  instructions: string
+  criteria: {
+    true_description: string
+    false_description: string
+  }
+}
 
 export async function triageEmailsBatch(
   items: EmailForTriage[],
@@ -52,18 +39,6 @@ export async function triageEmailsBatch(
   if (items.length === 0) return []
 
   const activeTags = tags.filter((t) => t.name.trim().length > 0)
-  if (activeTags.length === 0) {
-    const now = Date.now()
-    return items.map(({ email }) => ({
-      id: email.id,
-      tagIds: [],
-      scores: {},
-      urgencyScore: 0,
-      highlighted: false,
-      sortedAt: now
-    }))
-  }
-
   const apiKey = import.meta.env.WXT_GEMINI_API_KEY
   if (!apiKey) {
     throw new Error(
@@ -93,7 +68,7 @@ async function evaluateChunk(
   apiKey: string
 ): Promise<TriageResult[]> {
   const input = buildSharedInput(items)
-  const questions: Record<string, DecisionQuestion> = {}
+  const questions: Record<string, NoulQuestion> = {}
 
   items.forEach((_, emailIdx) => {
     tags.forEach((tag, tagIdx) => {
@@ -110,10 +85,15 @@ async function evaluateChunk(
       }
     })
 
-    questions[`m_${emailIdx}__urgency`] = {
-      type: "score",
-      instructions: `How urgent or high-stakes is email [m_${emailIdx}] for the recipient?`,
-      criteria: URGENCY_CRITERIA
+    questions[`m_${emailIdx}__worth_reading`] = {
+      type: "noul",
+      instructions: `Should email [m_${emailIdx}] be highlighted as worth opening and reading? Emails NOT highlighted will be pre-selected to mark as read. When uncertain or borderline, answer YES so important emails are never missed.`,
+      criteria: {
+        true_description:
+          "The recipient needs, should, or would want to open and read this email (requires a reply or action, important bill/receipt/security alert, personal message, genuinely useful update, or any borderline/uncertain case).",
+        false_description:
+          "Clearly safe to pre-select and mark as read without opening (obvious marketing promos, sales discounts, one-time login codes, generic social notifications, or routine automated noise)."
+      }
     }
   })
 
@@ -165,7 +145,7 @@ export function parseMultiLabelDecisionsResponse(
   emailIds: string[],
   tags: TagRule[],
   threshold = MATCH_THRESHOLD,
-  highlightThreshold = HIGHLIGHT_SCORE_THRESHOLD
+  worthReadingThreshold = WORTH_READING_THRESHOLD
 ): TriageResult[] {
   const now = Date.now()
   const answers = response.answers ?? {}
@@ -183,16 +163,16 @@ export function parseMultiLabelDecisionsResponse(
       }
     })
 
-    const urgencyAnswer = answers[`m_${emailIdx}__urgency`]
-    const urgencyScore =
-      typeof urgencyAnswer?.score === "number" ? urgencyAnswer.score : 0
+    const worthAnswer = answers[`m_${emailIdx}__worth_reading`]
+    const worthProb =
+      typeof worthAnswer?.noul === "number" ? worthAnswer.noul : 0.5
 
     return {
       id,
       tagIds,
       scores,
-      urgencyScore,
-      highlighted: urgencyScore >= highlightThreshold,
+      urgencyScore: worthProb,
+      highlighted: worthProb >= worthReadingThreshold,
       sortedAt: now
     }
   })
