@@ -7,6 +7,7 @@ interface EmailRowProps {
   email: UnreadEmail
   active: boolean
   highlighted?: boolean
+  read?: boolean
   selected?: boolean
   otherTagNames?: string[]
   onToggleSelect: (messageId: string) => void
@@ -18,6 +19,7 @@ export function EmailRow({
   email,
   active,
   highlighted = false,
+  read = false,
   selected = false,
   otherTagNames = [],
   onToggleSelect,
@@ -29,6 +31,7 @@ export function EmailRow({
       className={cn(
         "group relative flex w-full min-w-0 items-start gap-2.5 border-b border-border px-3.5 py-2.5 transition-colors hover:bg-accent",
         highlighted && "bg-muted/35",
+        read && "opacity-55",
         active && "bg-accent"
       )}
     >
@@ -60,7 +63,12 @@ export function EmailRow({
                 title="Worth reading"
               />
             ) : null}
-            <span className="min-w-0 truncate text-[13px] font-semibold text-foreground">
+            <span
+              className={cn(
+                "min-w-0 truncate text-[13px] text-foreground",
+                read ? "font-normal" : "font-semibold"
+              )}
+            >
               {email.senderName}
             </span>
           </span>

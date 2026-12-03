@@ -48,6 +48,7 @@ export type BackgroundRequest =
   | { type: "email:mark_read"; messageIds: string[] }
   | { type: "tags:save"; tags: TagRule[]; resort?: boolean }
   | { type: "gmail:sync_payload"; hash: string; text: string }
+  | { type: "gmail:rows_read"; ids: string[] }
 
 export interface BackgroundResponse {
   state?: TriageState

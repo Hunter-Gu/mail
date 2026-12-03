@@ -90,6 +90,8 @@ async function handleRequest(
       return { state: await saveTags(request.tags, Boolean(request.resort)) }
     case "gmail:sync_payload":
       return { state: await handleGmailSyncPayload(request.hash, request.text) }
+    case "gmail:rows_read":
+      return { state: await handlePassiveRowsRead(request.ids) }
     default:
       return { state }
   }
@@ -379,9 +381,84 @@ async function sendToGmailTab<T>(tabId: number, payload: unknown): Promise<T> {
   }
 }
 
+async function handlePassiveRowsRead(rawIds: string[]): Promise<TriageState> {
+  if (rawIds.length === 0) return state
+  const idSet = new Set(rawIds.map((id) => id.toLowerCase()))
+
+  let changed = false
+  let newlyReadCount = 0
+  const nextTriage = { ...state.triageById }
+
+  const nextUnread = state.unread.map((email) => {
+    const matches =
+      idSet.has(email.id.toLowerCase()) ||
+      (email.threadId && idSet.has(email.threadId.toLowerCase()))
+    if (!matches) return email
+
+    if (email.isUnread !== false) {
+      changed = true
+      newlyReadCount += 1
+    }
+    const existingTriage = nextTriage[email.id]
+    if (existingTriage?.highlighted) {
+      changed = true
+      nextTriage[email.id] = { ...existingTriage, highlighted: false }
+    }
+    return { ...email, isUnread: false }
+  })
+
+  if (!changed) return state
+
+  const nextTotal = Math.max(0, state.totalUnreadCount - newlyReadCount)
+  if (state.source === "gmail") {
+    pagesByNumber.set(state.page, nextUnread)
+  }
+
+  setState({
+    unread: nextUnread,
+    triageById: nextTriage,
+    totalUnreadCount: nextTotal
+  })
+  updateBadge(nextTotal)
+  await persistState()
+  return state
+}
+
 async function openEmailInGmail(messageId: string): Promise<void> {
   const email = state.unread.find((e) => e.id === messageId)
   const openId = email?.threadId || messageId
+
+  // Cancel highlight immediately & mark dimmed read when clicked
+  const nextTriage = { ...state.triageById }
+  let changed = false
+  if (nextTriage[messageId]?.highlighted) {
+    nextTriage[messageId] = { ...nextTriage[messageId], highlighted: false }
+    changed = true
+  }
+
+  let newlyRead = 0
+  const nextUnread = state.unread.map((e) => {
+    if (e.id !== messageId) return e
+    if (e.isUnread !== false) {
+      newlyRead = 1
+      changed = true
+    }
+    return { ...e, isUnread: false }
+  })
+
+  if (changed) {
+    const nextTotal = Math.max(0, state.totalUnreadCount - newlyRead)
+    if (state.source === "gmail") {
+      pagesByNumber.set(state.page, nextUnread)
+    }
+    setState({
+      unread: nextUnread,
+      triageById: nextTriage,
+      totalUnreadCount: nextTotal
+    })
+    updateBadge(nextTotal)
+    await persistState()
+  }
 
   const gmailTabs = await browser.tabs.query({
     url: "https://mail.google.com/*",

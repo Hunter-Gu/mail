@@ -75,9 +75,8 @@ export function App() {
 
     if (state) {
       for (const email of state.unread) {
-        if (email.isUnread !== false) {
-          unreadOnly.push(email)
-        }
+        // Keep passively-read emails visible (dimmed) until refresh/page switch
+        unreadOnly.push(email)
 
         const triage = state.triageById[email.id]
         if (!triage) {
@@ -469,6 +468,7 @@ export function App() {
                   email={email}
                   active={activeId === email.id}
                   highlighted={highlighted}
+                  read={email.isUnread === false}
                   selected={selectedIds.has(email.id)}
                   otherTagNames={otherTagNames}
                   onToggleSelect={handleToggleSelect}

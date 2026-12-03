@@ -1,6 +1,6 @@
 const UNREAD_SEARCH_HASH = "#search/in%3Ainbox+is%3Aunread"
 
-interface MarkReadTarget {
+interface RowTarget {
   id: string
   threadId?: string
 }
@@ -28,6 +28,9 @@ export default defineContentScript({
         .catch(() => undefined)
     })
 
+    // Watch Gmail list rows flipping from unread (zE) to read (yO)
+    installReadRowObserver()
+
     browser.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (message?.type === "gmail:paginate") {
         const direction =
@@ -41,14 +44,7 @@ export default defineContentScript({
       }
 
       if (message?.type === "gmail:mark_read") {
-        const targets: MarkReadTarget[] = Array.isArray(message.targets)
-          ? message.targets.filter(
-              (t: unknown): t is MarkReadTarget =>
-                Boolean(t) &&
-                typeof t === "object" &&
-                typeof (t as MarkReadTarget).id === "string"
-            )
-          : []
+        const targets = parseTargets(message.targets)
         void markEmailsAsRead(targets).then(sendResponse)
         return true
       }
@@ -58,7 +54,72 @@ export default defineContentScript({
   }
 })
 
-async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
+function parseTargets(raw: unknown): RowTarget[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter(
+    (t: unknown): t is RowTarget =>
+      Boolean(t) &&
+      typeof t === "object" &&
+      typeof (t as RowTarget).id === "string"
+  )
+}
+
+function installReadRowObserver(): void {
+  const pendingReadIds = new Set<string>()
+  let flushTimer: number | null = null
+
+  const scheduleFlush = () => {
+    if (flushTimer !== null) return
+    flushTimer = window.setTimeout(() => {
+      flushTimer = null
+      if (pendingReadIds.size === 0) return
+      const ids = Array.from(pendingReadIds)
+      pendingReadIds.clear()
+      void browser.runtime
+        .sendMessage({ type: "gmail:rows_read", ids })
+        .catch(() => undefined)
+    }, 250)
+  }
+
+  const start = () => {
+    if (!document.body) return
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.type !== "attributes" || m.attributeName !== "class") continue
+        const target = m.target
+        if (!(target instanceof HTMLElement)) continue
+        if (!target.matches("tr.zA")) continue
+
+        const oldClass = m.oldValue ?? ""
+        const wasUnread = /\bzE\b/.test(oldClass)
+        const isNowRead =
+          target.classList.contains("yO") && !target.classList.contains("zE")
+
+        if (wasUnread && isNowRead) {
+          for (const id of extractRowIds(target)) {
+            pendingReadIds.add(id)
+          }
+          scheduleFlush()
+        }
+      }
+    })
+
+    observer.observe(document.body, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class"],
+      attributeOldValue: true
+    })
+  }
+
+  if (document.body) {
+    start()
+  } else {
+    document.addEventListener("DOMContentLoaded", start, { once: true })
+  }
+}
+
+async function markEmailsAsRead(targets: RowTarget[]): Promise<{
   ok: boolean
   markedIds: string[]
   error?: string
@@ -67,7 +128,6 @@ async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
     return { ok: true, markedIds: [] }
   }
 
-  // Always return to the list view first if Gmail is currently showing a thread detail page
   if (isOnDetailView()) {
     returnToListView()
     await waitUntilListViewReady(2500)
@@ -82,17 +142,7 @@ async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
     }
   }
 
-  // Map every alias (messageId + threadId) back to the canonical email ID in our side panel
-  const aliasToCanonical = new Map<string, string>()
-  for (const t of targets) {
-    const idNorm = normalizeId(t.id)
-    if (idNorm) aliasToCanonical.set(idNorm, t.id)
-    if (t.threadId) {
-      const thNorm = normalizeId(t.threadId)
-      if (thNorm) aliasToCanonical.set(thNorm, t.id)
-    }
-  }
-
+  const aliasToCanonical = buildAliasMap(targets)
   const unreadMatches: Array<{ canonicalId: string; row: HTMLElement }> = []
   const alreadyReadIds: string[] = []
   const seenCanonical = new Set<string>()
@@ -102,7 +152,6 @@ async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
     if (!canonicalId || seenCanonical.has(canonicalId)) continue
     seenCanonical.add(canonicalId)
 
-    // In Gmail DOM, tr.zA.zE = unread, tr.zA.yO = already read
     const isRowUnread =
       row.classList.contains("zE") || !row.classList.contains("yO")
     if (isRowUnread) {
@@ -112,7 +161,6 @@ async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
     }
   }
 
-  // If all matched rows are already read in Gmail (e.g. just opened in detail view), we're done
   if (unreadMatches.length === 0 && alreadyReadIds.length > 0) {
     return { ok: true, markedIds: alreadyReadIds }
   }
@@ -125,25 +173,8 @@ async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
     }
   }
 
-  // Clear any previously checked rows
-  for (const row of rows) {
-    const cb = row.querySelector<HTMLElement>('[role="checkbox"]')
-    if (cb && cb.getAttribute("aria-checked") === "true") {
-      triggerClick(cb)
-    }
-  }
-
-  // Select only the unread matched rows
-  const selectedIds: string[] = []
-  for (const { canonicalId, row } of unreadMatches) {
-    const cb = row.querySelector<HTMLElement>('[role="checkbox"]')
-    if (!cb) continue
-    if (cb.getAttribute("aria-checked") !== "true") {
-      triggerClick(cb)
-    }
-    selectedIds.push(canonicalId)
-  }
-
+  clearCheckedRows(rows)
+  const selectedIds = selectMatchedRows(unreadMatches)
   if (selectedIds.length === 0) {
     return {
       ok: false,
@@ -152,7 +183,15 @@ async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
     }
   }
 
-  const markReadBtn = await waitForMarkReadButton(1500)
+  const markReadBtn = await waitForToolbarButton(
+    [
+      '[role="button"][aria-label="Mark as read"]',
+      '[role="button"][data-tooltip="Mark as read"]',
+      '[aria-label="Mark as read"]',
+      '[aria-label="标为已读"]'
+    ],
+    1500
+  )
   if (!markReadBtn) {
     return {
       ok: false,
@@ -163,6 +202,43 @@ async function markEmailsAsRead(targets: MarkReadTarget[]): Promise<{
 
   triggerClick(markReadBtn)
   return { ok: true, markedIds: [...selectedIds, ...alreadyReadIds] }
+}
+
+function buildAliasMap(targets: RowTarget[]): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const t of targets) {
+    const idNorm = normalizeId(t.id)
+    if (idNorm) map.set(idNorm, t.id)
+    if (t.threadId) {
+      const thNorm = normalizeId(t.threadId)
+      if (thNorm) map.set(thNorm, t.id)
+    }
+  }
+  return map
+}
+
+function clearCheckedRows(rows: HTMLElement[]): void {
+  for (const row of rows) {
+    const cb = row.querySelector<HTMLElement>('[role="checkbox"]')
+    if (cb && cb.getAttribute("aria-checked") === "true") {
+      triggerClick(cb)
+    }
+  }
+}
+
+function selectMatchedRows(
+  matches: Array<{ canonicalId: string; row: HTMLElement }>
+): string[] {
+  const selected: string[] = []
+  for (const { canonicalId, row } of matches) {
+    const cb = row.querySelector<HTMLElement>('[role="checkbox"]')
+    if (!cb) continue
+    if (cb.getAttribute("aria-checked") !== "true") {
+      triggerClick(cb)
+    }
+    selected.push(canonicalId)
+  }
+  return selected
 }
 
 function isOnDetailView(): boolean {
@@ -219,12 +295,8 @@ function getVisibleRows(): HTMLElement[] {
   )
 }
 
-function findMatchingCanonicalId(
-  row: HTMLElement,
-  aliasToCanonical: Map<string, string>
-): string | null {
+function extractRowIds(row: HTMLElement): string[] {
   const candidates = new Set<string>()
-
   const inspectEl = (el: HTMLElement) => {
     const attrs = [
       el.dataset.legacyThreadId,
@@ -246,7 +318,14 @@ function findMatchingCanonicalId(
     )
     .forEach(inspectEl)
 
-  for (const id of candidates) {
+  return Array.from(candidates)
+}
+
+function findMatchingCanonicalId(
+  row: HTMLElement,
+  aliasToCanonical: Map<string, string>
+): string | null {
+  for (const id of extractRowIds(row)) {
     const canonical = aliasToCanonical.get(id)
     if (canonical) return canonical
   }
@@ -269,15 +348,10 @@ function normalizeId(raw: string): string {
   return ""
 }
 
-async function waitForMarkReadButton(
+async function waitForToolbarButton(
+  selectors: string[],
   timeoutMs: number
 ): Promise<HTMLElement | null> {
-  const selectors = [
-    '[role="button"][aria-label="Mark as read"]',
-    '[role="button"][data-tooltip="Mark as read"]',
-    '[aria-label="Mark as read"]',
-    '[aria-label="标为已读"]'
-  ]
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
     for (const selector of selectors) {
