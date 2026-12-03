@@ -1,11 +1,7 @@
 import { triageEmailsBatch } from "../src/ai/triage"
-import {
-  markEmailsReadApi,
-  moveEmailsToLabelApi
-} from "../src/gmail/actions"
+import { markEmailsReadApi } from "../src/gmail/actions"
 import { fetchUnreadAtomFeed } from "../src/gmail/atom"
 import { fetchEmailBodyText, getGmailIk } from "../src/gmail/content"
-import { fetchGmailLabels } from "../src/gmail/labels"
 import {
   parsePageNumberFromHash,
   parseSyncBvResponse
@@ -25,7 +21,6 @@ let state: TriageState = {
   unread: [],
   triageById: {},
   tags: [...DEFAULT_TAGS],
-  gmailLabels: [],
   page: 1,
   source: "atom",
   syncedAt: null,
@@ -80,9 +75,6 @@ async function handleRequest(
 
   switch (request.type) {
     case "state:get":
-      if (state.gmailLabels.length === 0) {
-        void refreshGmailLabels()
-      }
       return { state }
     case "inbox:sync":
       return { state: await syncInbox() }
@@ -90,17 +82,11 @@ async function handleRequest(
       return { state: await sortInbox(Boolean(request.forceAll)) }
     case "inbox:page":
       return { state: await navigateToPage(request.page) }
-    case "labels:fetch":
-      return { state: await refreshGmailLabels() }
     case "email:open":
       await openEmailInGmail(request.messageId)
       return { state }
     case "email:mark_read":
       return { state: await markEmailsRead(request.messageIds) }
-    case "email:move_to_label":
-      return {
-        state: await moveEmailsToLabel(request.messageIds, request.labelName)
-      }
     case "tags:save":
       return { state: await saveTags(request.tags, Boolean(request.resort)) }
     case "gmail:sync_payload":
@@ -128,7 +114,6 @@ async function syncInbox(): Promise<TriageState> {
       error: null
     })
     updateBadge(fullCount)
-    void refreshGmailLabels()
     await persistState()
   } catch (err) {
     setState({
@@ -310,12 +295,6 @@ async function navigateToPage(targetPage: number): Promise<TriageState> {
   return state
 }
 
-async function refreshGmailLabels(): Promise<TriageState> {
-  const labels = await fetchGmailLabels().catch(() => [])
-  setState({ gmailLabels: labels })
-  return state
-}
-
 async function markEmailsRead(messageIds: string[]): Promise<TriageState> {
   if (messageIds.length === 0) return state
 
@@ -332,50 +311,6 @@ async function markEmailsRead(messageIds: string[]): Promise<TriageState> {
     let removedUnread = 0
     const nextUnread = state.unread.filter((e) => {
       const removed = markedSet.has(e.id.toLowerCase())
-      if (removed && e.isUnread !== false) removedUnread += 1
-      return !removed
-    })
-    const nextTotal = Math.max(0, state.totalUnreadCount - removedUnread)
-
-    if (state.source === "gmail") {
-      pagesByNumber.set(state.page, nextUnread)
-    }
-
-    setState({
-      unread: nextUnread,
-      totalUnreadCount: nextTotal,
-      error: null
-    })
-    updateBadge(nextTotal)
-    await persistState()
-  } catch (err) {
-    setState({
-      error: err instanceof Error ? err.message : String(err)
-    })
-  }
-
-  return state
-}
-
-async function moveEmailsToLabel(
-  messageIds: string[],
-  labelName: string
-): Promise<TriageState> {
-  if (messageIds.length === 0 || !labelName.trim()) return state
-
-  const emailById = new Map(state.unread.map((e) => [e.id, e]))
-  const targets = messageIds.map((id) => {
-    const email = emailById.get(id)
-    return { id, threadId: email?.threadId || id }
-  })
-
-  try {
-    await moveEmailsToLabelApi(targets, labelName.trim())
-
-    const movedSet = new Set(messageIds.map((id) => id.toLowerCase()))
-    let removedUnread = 0
-    const nextUnread = state.unread.filter((e) => {
-      const removed = movedSet.has(e.id.toLowerCase())
       if (removed && e.isUnread !== false) removedUnread += 1
       return !removed
     })

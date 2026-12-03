@@ -73,35 +73,6 @@ export async function markEmailsReadApi(
   await sendSjrBatch(mutations)
 }
 
-export async function moveEmailsToLabelApi(
-  targets: GmailActionTarget[],
-  labelName: string
-): Promise<void> {
-  if (targets.length === 0 || !labelName.trim()) return
-  const cleanLabel = labelName.trim()
-
-  const mutations: SjrMutation[] = []
-  for (const t of targets) {
-    const threadId = t.threadId || t.id
-    // 1. Apply custom label (actionCode = 4)
-    mutations.push({
-      actionCode: 4,
-      threadId,
-      messageId: t.id,
-      addLabels: [cleanLabel],
-      removeLabels: []
-    })
-    // 2. Archive out of Inbox (actionCode = 3)
-    mutations.push({
-      actionCode: 3,
-      threadId,
-      messageId: t.id
-    })
-  }
-
-  await sendSjrBatch(mutations)
-}
-
 export function buildSjrPayload(
   mutations: SjrMutation[],
   ik: string

@@ -1,11 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  RefreshCw,
-  Settings2
-} from "lucide-react"
+import { ChevronLeft, ChevronRight, RefreshCw, Settings2 } from "lucide-react"
 
 import { cn } from "@/src/lib/utils"
 import { Button } from "@/src/ui/button"
@@ -35,7 +29,6 @@ export function App() {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<string>(TAB_UNREAD)
   const [configOpen, setConfigOpen] = useState(false)
-  const [moveMenuOpen, setMoveMenuOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [preselectedApplied, setPreselectedApplied] = useState<Set<string>>(
     () => new Set()
@@ -217,35 +210,7 @@ export function App() {
 
   const handleMarkRead = (messageIds: string[]) => {
     if (messageIds.length === 0) return
-    setMoveMenuOpen(false)
     void sendBackground({ type: "email:mark_read", messageIds }).then((res) => {
-      if (res?.state) setState(res.state)
-      setSelectedIds((prev) => {
-        const next = new Set(prev)
-        for (const id of messageIds) next.delete(id)
-        return next
-      })
-    })
-  }
-
-  const handleToggleMoveMenu = () => {
-    const nextOpen = !moveMenuOpen
-    setMoveMenuOpen(nextOpen)
-    if (nextOpen && (!state?.gmailLabels || state.gmailLabels.length === 0)) {
-      void sendBackground({ type: "labels:fetch" }).then((res) => {
-        if (res?.state) setState(res.state)
-      })
-    }
-  }
-
-  const handleMoveToLabel = (messageIds: string[], labelName: string) => {
-    setMoveMenuOpen(false)
-    if (messageIds.length === 0) return
-    void sendBackground({
-      type: "email:move_to_label",
-      messageIds,
-      labelName
-    }).then((res) => {
       if (res?.state) setState(res.state)
       setSelectedIds((prev) => {
         const next = new Set(prev)
@@ -419,47 +384,13 @@ export function App() {
           </label>
 
           {selectedInCurrentList.length > 0 ? (
-            <div className="relative flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleToggleMoveMenu}
-                className="inline-flex cursor-pointer items-center gap-0.5 font-medium text-foreground hover:underline"
-              >
-                <span>Move to</span>
-                <ChevronDown className="size-3" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleMarkRead(selectedInCurrentList)}
-                className="cursor-pointer font-medium text-foreground hover:underline"
-              >
-                Mark as read
-              </button>
-
-              {moveMenuOpen ? (
-                <div className="absolute top-6 right-0 z-30 max-h-56 w-44 overflow-y-auto rounded-md border border-border bg-popover py-1 shadow-md">
-                  {state?.gmailLabels && state.gmailLabels.length > 0 ? (
-                    state.gmailLabels.map((label) => (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() =>
-                          handleMoveToLabel(selectedInCurrentList, label)
-                        }
-                        className="block w-full cursor-pointer truncate px-3 py-1.5 text-left text-[12px] text-popover-foreground transition-colors hover:bg-accent"
-                      >
-                        {label}
-                      </button>
-                    ))
-                  ) : (
-                    <div className="px-3 py-2 text-[11.5px] text-muted-foreground">
-                      Loading labels…
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
+            <button
+              type="button"
+              onClick={() => handleMarkRead(selectedInCurrentList)}
+              className="cursor-pointer font-medium text-foreground hover:underline"
+            >
+              Mark as read
+            </button>
           ) : null}
         </div>
       ) : null}
