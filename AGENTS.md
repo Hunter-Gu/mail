@@ -42,6 +42,7 @@ Not a task: a trivial fix a commit message explains, or a fact (write facts in `
 
 - Level: L1 | L2 | L3
 - Status: planning | in progress | waiting for review | done | dropped
+- Closed: YYYY-MM-DD (only once Status is done or dropped)
 - Related: <other tasks, docs, PRs, sessions>
 
 ## Goal
@@ -54,18 +55,18 @@ The approach, decided before starting: options considered and why this one.
 
 ## Decisions
 
-- YYYY-MM-DD: <decision>. <why>
+- <decision>. <why>
 
 ## Log
 
-- YYYY-MM-DD: <what happened>
+- <what happened>
 
 ## Outcome
 
 What was delivered, where it lives, what is left.
 ```
 
-Older tasks moved in from earlier docs don't follow the template. Don't rewrite them; add the missing parts only when you work on one.
+Every task has Level and Status, kept current. The only dates in a task are the start date in its file name and Closed; Decisions, Log and the rest carry no dates.
 
 ### Autonomy levels
 
@@ -85,6 +86,6 @@ Every task has a level. Use the level table below; if the task type isn't listed
 ### How to work with a task
 
 1. **Before starting**: read the related docs and tasks. Think and plan first. Create the task file with Goal, Plan, Level, and Status `planning`. For L1, get the user's OK on the plan.
-2. **While working**: set Status `in progress`. Record every decision with its date and reason under Decisions, and progress under Log. Keep Status current (`waiting for review` when L2 work is ready).
-3. **When done**: fill in Outcome and set Status `done`. Write the facts it settled (a design, a behavior, a decision) into `docs/` as current state, without dates or a link back to the task; the task keeps the history.
-4. **When dropped**: set Status `dropped` and say why in Outcome. Don't delete the file.
+2. **While working**: set Status `in progress`. Record every decision and its reason under Decisions, and progress under Log, without dates. Keep Status current (`waiting for review` when L2 work is ready).
+3. **When done**: fill in Outcome, set Status `done` and Closed to today. Write the facts it settled (a design, a behavior, a decision) into `docs/` as current state, without dates or a link back to the task; the task keeps the history.
+4. **When dropped**: set Status `dropped`, Closed to today, and say why in Outcome. Don't delete the file.
