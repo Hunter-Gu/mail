@@ -42,7 +42,7 @@ export async function triageEmailsBatch(
   const apiKey = import.meta.env.WXT_GEMINI_API_KEY
   if (!apiKey) {
     throw new Error(
-      "Missing WXT_GEMINI_API_KEY in packages/wxt/.env for Gemini Decisions API."
+      "Missing WXT_GEMINI_API_KEY in .env for Gemini Decisions API."
     )
   }
 

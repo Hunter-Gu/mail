@@ -4,8 +4,7 @@ Read ./README.md for more details about project.
 
 ## Project docs
 
-- `PROJECT.md`: goals, current state, next steps, autonomy levels, progress log. Read it before starting any work.
-- `docs/`: facts only, i.e. how things are now: design, features, architecture, conventions, current state. Never plans, goals, research, TODOs or "how we'll do X".
+- `docs/`: facts only, i.e. how things are now: the project's goals, direction and what it won't do; design, features, architecture, conventions, current state. Never plans, research, TODOs or "how we'll do X".
   - Only the current state: no dates, no history ("used to", "changed from", "tried"), nothing undecided or planned for later.
   - Never link to `tasks/`. Docs stand on their own; tasks may link to docs, not the other way round.
   - When something changes, rewrite the doc to the new state. The history lives in tasks and git.
@@ -47,7 +46,7 @@ Not a task: a trivial fix a commit message explains, or a fact (write facts in `
 
 ## Goal
 
-What this is for, and how it serves the goals in PROJECT.md.
+What this is for, and how it serves the project's goals in `docs/`.
 
 ## Plan
 
@@ -70,15 +69,22 @@ Older tasks moved in from earlier docs don't follow the template. Don't rewrite 
 
 ### Autonomy levels
 
-Every task has a level. Use the level table in `PROJECT.md`; if the task type isn't listed or it's unclear, propose one and ask. Only the user changes a level.
+Every task has a level. Use the level table below; if the task type isn't listed or it's unclear, propose one and ask. Only the user changes a level; record the change by editing the table, with the date and reason in the commit message.
 
 - **L1, the user is in every step**: core features, architecture, infrastructure, marketing. Plan first, then stop for the user's OK at each checkpoint.
 - **L2, the user reviews the result**: e.g. a video, a landing page redesign. Work independently; nothing ships until the user accepts it.
 - **L3, barely needs the user**: e.g. research, link building, data gathering. Do it and report. Still ask before any outward action: sending, posting, signing up, spending money.
 
+| Task type | Level |
+| --- | --- |
+| Core features, architecture, infrastructure, releases | L1 |
+| Marketing: strategy, positioning, channels, copy | L1 |
+| Content and design deliverables: videos, landing pages, store assets | L2 |
+| Research, link building, directory lists, data gathering | L3 |
+
 ### How to work with a task
 
-1. **Before starting**: read `PROJECT.md` and related tasks. Think and plan first. Create the task file with Goal, Plan, Level, and Status `planning`. For L1, get the user's OK on the plan.
+1. **Before starting**: read the related docs and tasks. Think and plan first. Create the task file with Goal, Plan, Level, and Status `planning`. For L1, get the user's OK on the plan.
 2. **While working**: set Status `in progress`. Record every decision with its date and reason under Decisions, and progress under Log. Keep Status current (`waiting for review` when L2 work is ready).
-3. **When done**: fill in Outcome and set Status `done`. Write the facts it settled (a design, a behavior, a decision) into `docs/` as current state, without dates or a link back to the task; the task keeps the history. Add a line to `PROJECT.md`'s progress log and update its current state and next steps.
+3. **When done**: fill in Outcome and set Status `done`. Write the facts it settled (a design, a behavior, a decision) into `docs/` as current state, without dates or a link back to the task; the task keeps the history.
 4. **When dropped**: set Status `dropped` and say why in Outcome. Don't delete the file.

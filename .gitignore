@@ -38,3 +38,20 @@ dev-dist/
 
 chat-demo/
 talk2ai/
+
+# wxt
+.output
+.wxt
+stats.html
+stats-*.json
+web-ext.config.ts
+logs
+*.log
+
+# editors
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# local-only project notes
+tasks/
